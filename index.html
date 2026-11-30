@@ -296,7 +296,7 @@ details{margin:10px 0}summary.sum{font:800 20px 'Barlow Condensed',system-ui,san
 <script src="ledger.js"></script>
 <script>
 const PROF=(new URLSearchParams(location.search).get('profile')||'').replace(/[^\w-]/g,'').slice(0,20);
-const KEY='groutTracker.v1'+(PROF?':'+PROF:'');const APPV='grout-v186';
+const KEY='groutTracker.v1'+(PROF?':'+PROF:'');const APPV='grout-v187';
 // Problem reports go to this address (blank = the person picks who to send to)
 const REPORT_TO='';
 // Reports can also be opened as issues on the app's GitHub repo (GitHub emails the owner)
@@ -1092,7 +1092,7 @@ function render(){try{undoDot()}catch(e){}clearTimeout(rT);
  <div class="row"><input id="s-head" inputmode="numeric" style="max-width:90px" value="${esc(S.headStr??29)}" placeholder="29" onchange="A.cfg('headStr',this.value.trim())"><small>Grout head strokes, taken off the bottom band for the grout check. Type your head strokes if your count includes them (5 ft of head at ${pileDia(S.pile)||30} in ≈ ${headAuto(S.pile)}). Leave this blank to use 29. Type 0 when the count has no head strokes.</small></div>
  <div class="row"><input id="s-rel" inputmode="decimal" style="max-width:90px" value="${esc(relMin())}" onchange="A.cfg('relMin',Number(this.value)||0.8)"><small>Without a diameter: flag a band under this share of today's typical strokes per foot</small></div>
  <div class="row"><input id="s-lim" inputmode="numeric" value="${esc(S.limit)}" onchange="A.cfg('limit',Number(this.value)||120)"><small>Cutoff minutes from batch time. Confirm against your spec.</small></div>
- <div class="row"><button onclick="exportX()">Export Excel</button><button class="sec" onclick="backup()">Backup JSON</button><button class="sec" onclick="reportOpen()">Report a problem</button><button class="sec" onclick="pastDaysOpen()">Past days</button><button class="sec" onclick="$('impIn').value='';$('impIn').click()">Import file</button><button class="sec" id="rs" onclick="A.reset()">Clear all</button></div>${undoRow().replace('id="undoLast" ','')}</div>`;
+ <div class="row"><button onclick="exportX()">Export Excel</button><button class="sec" onclick="endDayExport()">End-of-day sheet</button><button class="sec" onclick="backup()">Backup JSON</button><button class="sec" onclick="reportOpen()">Report a problem</button><button class="sec" onclick="pastDaysOpen()">Past days</button><button class="sec" onclick="$('impIn').value='';$('impIn').click()">Import file</button><button class="sec" id="rs" onclick="A.reset()">Clear all</button></div>${undoRow().replace('id="undoLast" ','')}</div>`;
  h=h.slice(0,g4)+sec('settings','Settings & backup',h.slice(g4));
  $('app').innerHTML=h;refreshOpenForm()}
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pend)render()},0));
@@ -2044,13 +2044,33 @@ async function offer(filename,data,fallback){let dl=null;try{dl=window.claude&&w
  if(dl){try{await dl.save({filename,data});msg('Saved '+filename)}catch(e){msg(e&&e.code==='declined'?'Save cancelled.':'Could not save the file here. Use View paper form and take a screenshot.')}return}
  try{fallback()}catch(e){msg('Could not save the file here. Use View paper form and take a screenshot.')}}
 function stamp(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+// End-of-day file: per pile, the trucks it used. Row 1 is the first truck, row 2 the second truck (blank if only one),
+// more rows only if a pile really used 3+ trucks. In / Out are the truck's arrival and empty times. Read from the ledger.
+function endDayRows(){const out=[],f3=v=>v==null?'':+r1(v);
+ for(const k of orderKeys()){const p=pileRec(k),L=LG();if(!L.piles[k])continue;
+  const tr=pileTrucks(k).filter(t=>{const u=usedOn(t,k);return u===null||u>0.0005});
+  const ord=L.order||[];tr.sort((a,b)=>ord.indexOf(a.id)-ord.indexOf(b.id));
+  const n=Math.max(2,tr.length);
+  for(let i=0;i<n;i++){const t=tr[i],first=i===0,u=t?usedOn(t,k):null;
+   out.push({Pile:first?p.id||'':'',Station:first?p.station||'':'',Elev:first?p.elev||'':'',
+    Truck:t?tname(t):'',In:t?hm(t.arrived):'',Out:t?hm(t.emptied):'',
+    Strokes:t?Math.round(confOn(t,k)):'',Yd3:t?(u===null?'PENDING':f3(u)):''})}}
+ return out}
+const EOD_COLS=['Pile','Station','Elev','Truck','In','Out','Strokes','Yd3'];
+function endDayExport(){try{const rows=endDayRows(),name='end-of-day-'+stamp();
+ if(typeof XLSX!=='undefined'){const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows,{header:EOD_COLS}),'End_of_day');
+  const buf=XLSX.write(wb,{bookType:'xlsx',type:'array'});return offer(name+'.xlsx',new Blob([buf]),()=>XLSX.writeFile(wb,name+'.xlsx'))}
+ // no signal for the Excel library: a CSV opens in Excel the same way
+ const q=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const csv=[EOD_COLS.join(','),...rows.map(r=>EOD_COLS.map(c=>q(r[c])).join(','))].join('\r\n');
+ offer(name+'.csv',csv,()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=name+'.csv';a.click()})}catch(e){msg('Export failed: '+e.message)}}
 function exportX(){if(typeof XLSX==='undefined')return msg('Excel export needs a connection to load. Try again with signal.');try{const ex=v=>v?new Date(v).toISOString():'';const P=S.pile;
  const ev=S.ev.map(e=>({ID:e.id,Type:e.type,EventTime:new Date(e.t).toISOString(),EnteredTime:new Date(e.entered).toISOString(),Pile:e.pile,Truck:tk(e.truck)?.num||e.truck||'',DepthFt:e.depth??'',CumStrokes:e.countOff?'':e.strokes,Missing:e.missing?'MISSING':''}));
  const tr=S.trucks.map(t=>{const c=calc(t);const last=orderKeys().slice(-1)[0];const la=last?leftAfter(t,last):null;return{ID:t.id,Seq:t.seq,TruckID:t.num,SampleNo:t.sampleNo||'',TicketNo:t.ticketNo||'',Mix:t.mix||'',TicketPhoto:t.photo?'on phone':'',LoadYd3:t.qty,Batch:t.batch||t.dispatch,Arrived:ex(t.arrived),Emptied:t.emptied?new Date(t.emptied).toISOString():'',LeftSite:t.departed?new Date(t.departed).toISOString():'',CutoffEst:cutoff(t)?new Date(cutoff(t)).toISOString():'',Strokes:S.noCount&&!tStrokes(t)?'':tStrokes(t),UsedYd3:c.placed??'PENDING',SamplesYd3:c.s,WasteYd3:c.w,LeftOnTruckYd3:la??'UNRESOLVED',Leftover:t.rejected?'SENT BACK':t.leftWaste?'TIMED OUT, LEFT':t.left==='waste'?'WASTED':t.emptied?'':'ON TRUCK',SentBack:t.rejected?[t.rejected.reason,t.rejected.note,ex(t.rejected.t)].filter(Boolean).join(' · '):'',TimedOut:t.leftWaste?[t.leftWaste.reason||'Timed out',t.leftWaste.note,ex(t.leftWaste.t)].filter(Boolean).join(' · '):'',TimedOutWasteYd3:t.leftWaste&&num(t.leftWaste.yd)!==null?+r1(num(t.leftWaste.yd)):'',Tests:t.tests.map(x=>x.temp+'F/'+x.flow+'s@'+ft(x.t)).join('; ')}});
  const all=allPiles().map(p=>p===S.pile?{...p,strokes:S.strokes}:p);
  const pr=a=>{const V=stages(a),x=k=>ex(V[k]&&V[k].t);return{Pile:a.id,Wall:a.wall,Date:a.date,LengthFt:a.len,Elev:a.elev,Station:a.station,DrillStart:x('drillStart'),DrillFinish:x('drillFinish'),GroutStart:x('groutStart'),GroutFinish:x('groutFinish'),ReinforceStart:x('reinfStart'),ReinforceFinish:x('reinfFinish'),AutoFilledStages:Object.keys(V).filter(k=>V[k].est).join(' '),MyStrokes:num(a.myCount)!==null?num(a.myCount):(a.noCount&&!a.tapped?'':(a.strokes||'')),HeadStrokes:headOf(a),OperatorCount:a.opCount,ReviewedTotal:a.reviewed,Explanation:a.note}};
  const iv=all.flatMap(p=>{const bi=p.bandIn||{},iv0=intervals(p),bl=bands(p);if(!bl.some(b=>bi[dl2(b)]!=null))return iv0.map(r=>({Pile:p.id,Band:r.band,CumStrokes:r.cum,Strokes:r.d??'',Flag:r.flag}));return bl.map(b=>{const r=iv0.find(x=>x.band===b),typed=bi[dl2(b)];return{Pile:p.id,Band:b,CumStrokes:r?r.cum:'',Strokes:typed!=null?typed:(r&&r.d!=null?r.d:''),Flag:typed!=null?'typed':(r?r.flag:'')}}).filter(r=>r.Strokes!==''||r.Flag)});
- const wb=XLSX.utils.book_new();[['Events',ev],['Trucks_QC',tr],['Piles',all.map(pr)],['Intervals',iv],['Truck_by_pile',S.trucks.flatMap(t=>[...new Set([...Object.keys(t.ps),...Object.keys(t.used),...Object.keys(t.carryIn)])].map(k=>({Truck:t.num||'#'+t.seq,Pile:pname(k),CarriedInYd3:(()=>{const hit=carryInto(k).find(r=>r.t.id===t.id);if(!hit)return '';if(hit.yd==null)return '?';return ydShows(hit.yd)?+r1(hit.yd):0})(),Strokes:(()=>{const r=pileRec(k);return r.noCount&&!r.tapped?'':strokesOn(t,k)})(),ConfirmedStrokes:+confOn(t,k).toFixed(1),StrokeSource:confStrokes(k).src,UsedYd3:usedOn(t,k)??'PENDING',UsedSource:num(t.used[k])!==null?'typed':'strokes x cal',WasteYd3:t.wastePk===k?(parseFloat(t.waste)||0):''})))],
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(endDayRows(),{header:EOD_COLS}),'End_of_day');[['Events',ev],['Trucks_QC',tr],['Piles',all.map(pr)],['Intervals',iv],['Truck_by_pile',S.trucks.flatMap(t=>[...new Set([...Object.keys(t.ps),...Object.keys(t.used),...Object.keys(t.carryIn)])].map(k=>({Truck:t.num||'#'+t.seq,Pile:pname(k),CarriedInYd3:(()=>{const hit=carryInto(k).find(r=>r.t.id===t.id);if(!hit)return '';if(hit.yd==null)return '?';return ydShows(hit.yd)?+r1(hit.yd):0})(),Strokes:(()=>{const r=pileRec(k);return r.noCount&&!r.tapped?'':strokesOn(t,k)})(),ConfirmedStrokes:+confOn(t,k).toFixed(1),StrokeSource:confStrokes(k).src,UsedYd3:usedOn(t,k)??'PENDING',UsedSource:num(t.used[k])!==null?'typed':'strokes x cal',WasteYd3:t.wastePk===k?(parseFloat(t.waste)||0):''})))],
  ['Problems_delays',[...ISS().map(x=>({Pile:pname(x.pk),What:ikName(x.kind),CausedBy:x.by,Stopped:ex(x.start),RunningAgain:ex(x.end),Minutes:issMin(x)??'',During:x.phase||'',Depth:x.depth||'',StrokesAtStop:x.strokes??'',Note:x.note})),...S.trucks.filter(t=>t.rejected).map(t=>({Pile:pname(t.rejected.pk),What:'Truck sent back: '+tname(t)+' ('+(t.qty||'?')+' yd3)',CausedBy:'',Stopped:ex(t.rejected.t),RunningAgain:'',Minutes:'',During:'',Depth:'',StrokesAtStop:'',Note:[t.rejected.reason,t.rejected.note].filter(Boolean).join(' · ')})),...S.trucks.filter(t=>t.leftWaste).map(t=>({Pile:pname(t.leftWaste.pk),What:'Timed out, left: '+tname(t),CausedBy:'',Stopped:ex(t.leftWaste.t),RunningAgain:'',Minutes:'',During:'',Depth:'',StrokesAtStop:'',Note:[t.leftWaste.reason||'Timed out',t.leftWaste.note,t.leftWaste.yd!=null&&t.leftWaste.yd!==''?t.leftWaste.yd+' yd3 waste':''].filter(Boolean).join(' · ')}))]],
  ['Sent_back_waste',dispSheet()],
  ['Pile_yardage',all.map(p=>{const L=ledger(p.key),inn=carryInto(p.key),out=carryOut(p.key);return{Pile:p.id,ArrivedYd3:L.arr,CarriedInYd3:carryNum(inn),CarryInTrucks:carryWho(inn,'from'),UsedYd3:L.used??'PENDING',SamplesYd3:L.samp,WasteYd3:L.waste,CarryOutYd3:carryNum(out),CarryOutTrucks:carryWho(out,'on'),LeftOnTrucksYd3:L.left??'PENDING'}})]].forEach(([n,d])=>{const ws=n==='Sent_back_waste'?XLSX.utils.json_to_sheet(d,{header:['Truck','TruckId','Seq','Pile','Time','What','Reason','Note','WasteYd3']}):XLSX.utils.json_to_sheet(d.length?d:[{}]);XLSX.utils.book_append_sheet(wb,ws,n)});
@@ -2298,6 +2318,7 @@ function endDayOpen(){const sm=daySummary(),open=S.trucks.filter(t=>!t.emptied&&
  ${dispDayCard()}
  ${d.length?`<div class="card"><b>Check before you finish</b>${d.map(x=>`<div>• ${esc(x)}</div>`).join('')}</div>`:''}
  <div class="row"><button style="flex:1" onclick="endDayTrucks();showForm(allPiles()[0].key)">Send forms (Email / Text)</button></div>
+ <div class="row"><button style="flex:1" id="eodX" onclick="endDayTrucks();endDayExport()">End-of-day sheet</button></div>
  <div class="row"><button class="sec" style="flex:1" onclick="endDayTrucks();exportX()">Export Excel</button><button class="sec" style="flex:1" onclick="endDayTrucks();backup()">Save backup</button></div>
  <button id="edGo" style="width:100%;min-height:60px;margin-top:10px" onclick="endDayGo()">End day &amp; start fresh</button>
  <div style="color:var(--mut);font-size:14px;margin-top:4px">The day is saved under Settings &amp; backup → Past days, where you can open it again. Settings stay; the pile number continues.</div>

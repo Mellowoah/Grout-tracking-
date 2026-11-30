@@ -224,3 +224,23 @@ test('Pile numbers that skip (72, 73, 75, 76, 78), a phantom pile removed, 78 se
  assert.equal(r.phantom,'74');assert.equal(r.ask[0],'73','suggests the next number');
  assert.deepEqual(r.piles,['72','73','75','76','78']);assert.equal(r.len78,17);assert.equal(r.marks78,'15,10,5,0');near(r.bal,0);
  assert.deepEqual(page.errs,[]);assert.deepEqual(await page.appErrors(),[]);await page.context().close()});
+
+test('End-of-day sheet: two rows per pile, second truck or blank',async()=>{
+ const page=await open('sim-eod');
+ await page.evaluate(()=>{const tap=n=>{for(let i=0;i<n;i++)stroke(1)};
+  const arrive=num=>{A.arrive();const t=S.trucks[S.trucks.length-1];A.setT(t.id,'num',num);return t};
+  A.cfg('pile','68');A.pset('station','1997+90');A.pset('elev','12.5');
+  const t1=arrive('688');A.sample(t1.id);
+  A.stage('drillStart');A.stage('drillFinish');tap(180);A.stage('groutFinish');
+  A.newPile();A.pset('station','1997+60');arrive('651');A.stage('drillStart');A.stage('drillFinish');tap(182);A.stage('groutFinish');
+  render()});
+ const R=await page.evaluate(()=>endDayRows());
+ assert.equal(R.length,4,'2 piles x 2 rows');
+ assert.deepEqual([R[0].Pile,R[0].Station,R[0].Elev,R[0].Truck,R[0].Yd3],['68','1997+90','12.5','688',5.733]);
+ assert.deepEqual([R[1].Pile,R[1].Truck,R[1].Strokes,R[1].Yd3],['','','',''],'pile 68 used one truck: row 2 blank');
+ assert.match(R[0].In,/^\d\d:\d\d$/);
+ assert.deepEqual([R[2].Pile,R[2].Truck,R[3].Truck],['69','688','651'],'pile 69: carried truck first, then the new one');
+ near(R[2].Yd3+R[3].Yd3,182*CAL,'pile 69 total');
+ assert.equal(R[2].Strokes+R[3].Strokes,182);
+ await page.evaluate(()=>{endDayOpen();endDayExport()});
+ assert.deepEqual(page.errs,[]);assert.deepEqual(await page.appErrors(),[]);await page.context().close()});

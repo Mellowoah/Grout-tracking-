@@ -224,3 +224,26 @@ test('Pile numbers that skip (72, 73, 75, 76, 78), a phantom pile removed, 78 se
  assert.equal(r.phantom,'74');assert.equal(r.ask[0],'73','suggests the next number');
  assert.deepEqual(r.piles,['72','73','75','76','78']);assert.equal(r.len78,17);assert.equal(r.marks78,'15,10,5,0');near(r.bal,0);
  assert.deepEqual(page.errs,[]);assert.deepEqual(await page.appErrors(),[]);await page.context().close()});
+
+test('ACP Worksheet view: pile 75 (truck 2218, 8.6 yd³, 182 strokes) lists values in the Excel sheet order',async()=>{
+ const page=await open('sim-ws75');
+ const W=await page.evaluate(()=>{const fill=v=>{formGrid({},'');for(const k in v){if(!$('fg-'+k))throw new Error('no field '+k);$('fg-'+k).value=v[k]}formApply(false);scanClose()};
+  A.cfg('pile','75');A.pset('dia','30');A.pset('elev','77.50');A.pset('len',23);
+  fill({pdate:'2026-11-24',drillStart:'11:59',drillFinish:'12:02',groutStart:'12:02',groutFinish:'12:09',reinfStart:'12:09',reinfFinish:'12:22',ret:'12',total:'182',
+   'd0-5':'32','d5-10':'34','d10-15':'33','d15-20':'33','d20-23':'21','num-0':'2218','batch-0':'10:35','arrived-0':'11:30','temp-0':'81','flow-0':'30','sampleNo-0':'CAGB030Q','waste-0':'Y'});
+  const t=S.trucks[0];A.setT(t.id,'qty','8.6');A.setT(t.id,'ticketNo','T-5521');render();
+  showWorksheet(S.pile.key);const html=$('wsheet').innerText;return{d:wsData(S.pile.key),text:wsText(S.pile.key),html}});
+ const g=(rows,l)=>{const r=rows.find(x=>x[0].startsWith(l));assert.ok(r,'row '+l);return r[1].v};
+ assert.equal(g(W.d.drill,'Drilling START'),'11:59 AM');assert.equal(g(W.d.drill,'Drilling FINISH'),'12:02 PM');
+ assert.equal(g(W.d.drill,'Actual Pile Dia'),'2.50');assert.equal(g(W.d.drill,'Actual Pile Length'),'23');
+ assert.equal(W.d.trucks.length,1);const T=W.d.trucks[0].rows;
+ assert.equal(g(T,'Delivery Ticket'),'T-5521');assert.equal(g(T,'Batch'),'10:35 AM');assert.equal(g(T,'Arrive'),'11:30 AM');
+ assert.equal(g(T,'Volume Delivered'),'8.6');assert.equal(g(T,'Volume pumped'),'5.797');
+ assert.equal(g(T,'Flow Cone'),'30');assert.equal(g(T,'Grout Temp'),'81');assert.equal(g(T,'Grout Cylinders'),'CAGB030Q');
+ assert.equal(g(T,'START Depth'),'23');assert.equal(g(T,'Placement START'),'12:02 PM');
+ assert.equal(g(T,'Stroke # at beginning'),'0');assert.equal(g(T,'Stroke # at end'),'182');
+ assert.equal(g(W.d.grout,'Actual Initial Pump Count'),'29');assert.equal(g(W.d.grout,'Auger Depth'),'12');assert.equal(g(W.d.grout,'Placement FINISH'),'12:09 PM');
+ assert.equal(g(W.d.steel,'Reinf. Placement START'),'12:09 PM');assert.equal(g(W.d.steel,'Reinf. Placement FINISH'),'12:22 PM');
+ assert.deepEqual(W.d.depth.map(d=>d.band+'='+d.v),['0–5=32','5–10=34','10–15=33','15–20=33','20–23=21']);
+ assert.equal(W.d.dSum,153);assert.match(W.text,/wasted here 1\.703 yd³/);assert.match(W.html,/ACP Worksheet · Pile 75/);
+ assert.deepEqual(page.errs,[]);assert.deepEqual(await page.appErrors(),[]);await page.context().close()});

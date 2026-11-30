@@ -296,7 +296,7 @@ details{margin:10px 0}summary.sum{font:800 20px 'Barlow Condensed',system-ui,san
 <script src="ledger.js"></script>
 <script>
 const PROF=(new URLSearchParams(location.search).get('profile')||'').replace(/[^\w-]/g,'').slice(0,20);
-const KEY='groutTracker.v1'+(PROF?':'+PROF:'');const APPV='grout-v186';
+const KEY='groutTracker.v1'+(PROF?':'+PROF:'');const APPV='grout-v187';
 // Problem reports go to this address (blank = the person picks who to send to)
 const REPORT_TO='';
 // Reports can also be opened as issues on the app's GitHub repo (GitHub emails the owner)
@@ -983,6 +983,7 @@ function render(){try{undoDot()}catch(e){}clearTimeout(rT);
    '<label><small>Open pile</small><select style="width:100%;min-height:48px" onchange="if(this.value!==S.pile.key)A.openPile(this.value)">'+opts+'</select></label>'+
    '<div class="row" style="margin-top:8px"><label style="flex:1"><small>Pile #</small><input value="'+esc(S.pile.id||'')+'" style="width:100%;box-sizing:border-box;min-height:44px" onchange="pileIdSet(this.value)"></label><label style="flex:1"><small>Length ft</small><input inputmode="decimal" value="'+esc(S.pile.len||'')+'" style="width:100%;box-sizing:border-box;min-height:44px" onchange="pileLenSet(this.value)"></label></div>'+
    '<button style="width:100%;min-height:66px;margin-top:10px;font-size:20px" onclick="formGrid({},\'\',\'\')">Fill / edit paper form</button>'+
+   '<button class="sec" style="width:100%;margin-top:8px" onclick="showWorksheet(S.pile.key)">ACP Worksheet view (copy to Excel)</button>'+
    '<div style="margin-top:12px"><b>Automatic truck feed</b><div>'+current+'</div></div>'+
    '<div class="row" style="margin-top:10px"><button class="sec" style="flex:1" onclick="A.arrive()">Truck arrived now</button><button class="sec" style="flex:1" onclick="remoteOpen()">Open clicker</button></div>'+
    '<button style="width:100%;min-height:56px;margin-top:10px" onclick="nextPileAsk()">Save &amp; next pile</button>'+
@@ -1073,7 +1074,7 @@ function render(){try{undoDot()}catch(e){}clearTimeout(rT);
  h=h.slice(0,g2)+sec('review','Review & timeline',h.slice(g2));
  const g3=h.length;
  if(S.piles.length)h+=allPiles().filter(p=>p!==S.pile).reverse().map(p=>{const tr=pileTrucks(p.key).filter(t=>usedOn(t,p.key)>0||pev('truck_switch',p.key).some(e=>e.truck===t.id)),L=ledger(p.key),fy=v=>v===null?'?':r1(v);return `<div class="card"><div class="row"><b style="flex:1">Pile ${esc(p.id||'?')}</b><small>${esc(p.date)} · ${confStrokes(p.key).n} strokes</small></div><div>Wall ${esc(p.wall||'—')} · Sta ${esc(p.station||'—')} · Elev ${esc(p.elev||'—')} · Len ${esc(p.len??'—')} ft${p.dia?' · Dia '+esc(p.dia)+' in':''}</div><div>Yardage: arrived ${r1(L.arr)} · carried in ${r1(L.cin)} · used ${fy(L.used)} · left ${fy(L.left)}</div>${tr.length?`<div style="color:var(--mut)">Fed by ${tr.map(t=>esc(tname(t))+' '+(usedOn(t,p.key)===null?'?':r1(usedOn(t,p.key)))+' yd³').join(', ')}</div>`:'<div style="color:var(--mut)">No trucks on this pile</div>'}
-  <div class="row"><input id="op-${p.key}" placeholder="Contractor count" inputmode="numeric" value="${esc(p.opCount)}" onchange="A.oldSet('${p.key}','opCount',this.value)"><input id="rv-${p.key}" placeholder="Agreed total" inputmode="numeric" value="${esc(p.reviewed)}" onchange="A.oldSet('${p.key}','reviewed',this.value)"></div><div class="row"><button style="flex:1" onclick="A.openPile('${p.key}')">Open pile ${esc(p.id||'')}</button><button class="sec" style="flex:1" onclick="showForm('${p.key}',true)">View form</button></div><button class="sec" id="dp-${p.key}" style="width:100%;min-height:40px;font-size:15px" onclick="A.dropPile('${p.key}')">Delete pile ${esc(p.id||'')} (skipped / mistake)</button></div>`}).join('');
+  <div class="row"><input id="op-${p.key}" placeholder="Contractor count" inputmode="numeric" value="${esc(p.opCount)}" onchange="A.oldSet('${p.key}','opCount',this.value)"><input id="rv-${p.key}" placeholder="Agreed total" inputmode="numeric" value="${esc(p.reviewed)}" onchange="A.oldSet('${p.key}','reviewed',this.value)"></div><div class="row"><button style="flex:1" onclick="A.openPile('${p.key}')">Open pile ${esc(p.id||'')}</button><button class="sec" style="flex:1" onclick="showForm('${p.key}',true)">View form</button><button class="sec" style="flex:1" onclick="showWorksheet('${p.key}')">Worksheet</button></div><button class="sec" id="dp-${p.key}" style="width:100%;min-height:40px;font-size:15px" onclick="A.dropPile('${p.key}')">Delete pile ${esc(p.id||'')} (skipped / mistake)</button></div>`}).join('');
  h=h.slice(0,g3)+(S.piles.length?sec('piles','Other piles ('+S.piles.length+')',h.slice(g3)):'');
  const g4=h.length;
  h+=`<div class="card"><div class="row"><label style="flex:1"><small>Anthropic API key for reading handwritten sheets (kept on this phone only, not in backups)</small><input id="s-ai" type="password" autocomplete="off" placeholder="${aiKey()?'Saved ••••'+esc(aiKey().slice(-4)):'sk-ant-…'}" onchange="setAiKey(this.value)"></label>${aiKey()?'<button class="sec" style="min-height:44px;margin-top:16px" onclick="setAiKey(\'\')">Remove</button>':''}</div>
@@ -1526,6 +1527,7 @@ function topMenu(){scanShow(`<h2>Forms &amp; voice</h2>
  <button class="sec" style="width:100%" onclick="scanClose();formGrid({},'')">Type in a form</button>
  <button class="sec" style="width:100%;margin-top:8px" onclick="scanClose();showForm(allPiles()[0].key)">View all pile forms</button>
  <button class="sec" style="width:100%;margin-top:8px" onclick="scanClose();showForm(allPiles()[0].key,false,true)">View QC / truck form</button>
+ <button class="sec" style="width:100%;margin-top:8px" onclick="scanClose();showWorksheet()">ACP Worksheet view (copy to Excel)</button>
  <button class="sec" style="width:100%;margin-top:8px" onclick="remoteOpen()">▦ Remote (5 keys)</button><button class="sec" style="width:100%;margin-top:8px" onclick="voiceOpen()">🎤 Voice / type a command</button>
  <button class="sec" style="width:100%;margin-top:8px" onclick="scanClose()">Close</button>`)}
 // ---- Voice commands: say (or type) "truck arrived", "drill start", "truck 3 empty", "passed 15", "pump count 180"…
@@ -2009,7 +2011,7 @@ function refreshOpenForm(){const el=$('formv');if(!el||el.style.display==='none'
 function showForm(pk,only,qc){const keys=orderKeys();const go=pk||S.pile.key;formMode={pk:go,only:!!only,qc:qc===true};let pairs=[];
  if(only)pairs=[[go]];else for(let i=0;i<keys.length;i+=2)pairs.push([keys[i],keys[i+1]]);
  const el=$('formv');el.innerHTML=`<div style="position:sticky;top:0;left:0;background:var(--bg);padding:4px 0;z-index:2"><div class="row"><button onclick="document.getElementById('formv').style.display='none'">Close</button><button onclick="sendForms('email')">Email</button><button onclick="sendForms('text')">Text</button>
-  ${only?`<button class="sec" onclick="showForm('${go}',false,${formMode.qc})">All piles</button>`:`<button class="sec" onclick="showForm('${go}',true,${formMode.qc})">Pile ${esc(pname(go))} only</button>`}</div>
+  <button class="sec" onclick="showWorksheet('${go}')">Worksheet</button>${only?`<button class="sec" onclick="showForm('${go}',false,${formMode.qc})">All piles</button>`:`<button class="sec" onclick="showForm('${go}',true,${formMode.qc})">Pile ${esc(pname(go))} only</button>`}</div>
   <div id="sendst" class="trayw" style="color:var(--ink)"></div></div>`+
   pairs.map(([a,b],i)=>`<div style="overflow-x:auto"><div class="fpair" data-name="${esc(only?'pile-'+pname(a):'piles-'+pname(a)+(b?'-'+pname(b):''))}" style="display:block;width:max-content;background:#fff;color:#0d1b2a;padding:6px"><div style="display:flex;gap:12px;align-items:flex-start;width:max-content">
    <div style="width:420px">${formHTML(a,true)}</div>${midBox(a,b)}${only?'':`<div style="width:420px">${b?formHTML(b,true):'<h2 style="margin-top:20px;color:#9aa5b1">Next pile</h2>'}</div>`}</div>${formMode.qc&&i===pairs.length-1?`<div id="trucks-sent-back">${dispPrint(null)}</div>`:''}</div></div>`).join('<hr style="margin:20px 0;border:0;border-top:2px dashed var(--line)">');
@@ -2025,6 +2027,63 @@ function pileText(pk){const P=pileRec(pk),L=ledger(pk),SV=stages(P),f=k=>SV[k]?h
  const plain=rows=>{if(rows.some(r=>r.yd==null)&&!rows.some(r=>ydShows(r.yd)))return '?';const parts=rows.filter(r=>r.yd!=null&&ydShows(r.yd));return parts.length?parts.map(r=>r1(r.yd)+' '+tname(r.t)).join(' + '):''};
  lines.push(`Arrived ${ydShows(L.arr)?r1(L.arr):'—'} · Carry in ${plain(carryInto(pk))||'—'} · Used ${L.used===null?'?':r1(L.used)} · Carry out ${plain(carryOut(pk))||'—'} yd³`);
  const gone=dispRows().filter(r=>r.pk===pk);if(gone.length){lines.push('Trucks sent back / left with waste');gone.forEach(r=>lines.push(dispLine(r)))}return lines.join('\n')}
+// ---- ACP Worksheet view: one pile's values in the same order as the office Excel sheet (ACP Worksheet tab),
+// so they can be typed or copied straight across. The sheet works out rates, volumes, % theoretical and mixer time itself.
+// Values the app filled in (not typed or tapped) show in red with *, like everywhere else.
+const ap12=v=>{if(v==null||v==='')return'';let h,m;if(typeof v==='number'){const d=new Date(v);h=d.getHours();m=d.getMinutes()}else{const x=String(v).match(/^(\d{1,2}):(\d{2})/);if(!x)return String(v);h=+x[1];m=+x[2];if(/pm/i.test(v)&&h<12)h+=12}
+ return (h%12||12)+':'+String(m).padStart(2,'0')+' '+(h>=12?'PM':'AM')};
+function wsData(pk){const P=pileRec(pk),SV=stages(P),Lg=LG(),LP=Lg.piles[pk]||{feed:[],alloc:{}},cy=calYd(),c=confStrokes(pk);
+ const v=(x,est)=>({v:x==null?'':String(x),est:!!est}),st=k=>SV[k]?v(ap12(SV[k].t),SV[k].est):v('');
+ const g=pev('grout_return',pk)[0];
+ // depth table, top of pile first (0–5, 5–10 … bottom)
+ const bi=P.bandIn||{},iv=intervals(P),EB=estBands(P);
+ const depth=bands(P).slice().reverse().map(b=>{const r=iv.find(r=>r.band===b),typed=bi[dl2(b)],x=typed??(r&&r.d!=null?r.d:(EB?EB[b]:null));return{band:b.replace(' ft',''),...v(x,typed==null&&!(r&&r.d!=null)&&x!=null)}});
+ const dSum=depth.every(d=>d.v!==''&&!d.est)?depth.reduce((a,d)=>a+Number(d.v),0):null;
+ // trucks that fed this pile, in feeding order, with their stroke numbers on this pile
+ const feed=(LP.feed||[]).map(id=>tk(id)).filter(Boolean);let at=0;
+ const trucks=feed.map((t,i)=>{const tt=truckTimes(t),ts=testFor(t,pk),yd=(LP.alloc||{})[t.id]||0,sk=cy>0?Math.round(yd/cy):null,b0=at;if(sk!=null)at+=sk;
+  const sw=pev('truck_switch',pk).find(e=>e.truck===t.id&&!e.undone);
+  const empt=t.emptied&&deliveryPile(t)===pk?v(ap12(t.emptied)):tt.emptied.est&&tt.emptied.pk===pk?v(ap12(tt.emptied.t),true):v('');
+  return{label:'Truck '+(i+1)+(t.num?' ('+t.num+')':''),rows:[
+   ['Delivery Ticket No.',v(t.ticketNo||'')],['Batch (time)',v(ap12(tt.batch.v),tt.batch.est)],['Arrive (time)',v(ap12(tt.arrived.t),tt.arrived.est)],
+   ['Volume Delivered, Vd (cu yds)',v(num(t.qty)===null?'':String(+num(t.qty)))],['Volume pumped, Vp (cu yds)',v(r1(yd).replace(/0+$/,'').replace(/\.$/,''))],
+   ['Flow Cone Test (sec)',v(ts.flow||'')],['Grout Temp. (°F)',v(ts.temp||'')],['Grout Cylinders LOT (ID)',v(t.sampleNo||'')],
+   ['START Depth (ft) (for each truckload)',i===0?v(P.len??''):v(sw&&sw.depth!=null?sw.depth:'')],
+   ['Placement START (time)',i===0?st('groutStart'):sw?v(ap12(sw.t),!!sw.est):v('')],['Starting Pressure (psi)',v('')],
+   ['Stroke # at beginning of truck pumping',v(sk==null?'':b0,i>0)],['Stroke # at end of truck pumping',v(sk==null?'':at,feed.length>1)],
+   ['Truck Empty (time)',empt]]}});
+ const init=c.n&&dSum!=null&&c.n-dSum>0?v(c.n-dSum,true):v('');
+ const notes=[];if(!c.n)notes.push('No stroke count on this pile yet.');
+ if(init.v)notes.push('Actual initial pump count = total strokes '+c.n+' − depth table '+dSum+'. Check it against your counter.');
+ if(feed.length>1)notes.push('Stroke numbers where one truck ends and the next begins come from the yardage split. Check them against your counter.');
+ for(const t of feed){if(t.wastePk===pk)notes.push('Truck '+tname(t)+': leftover wasted here '+r1((Lg.trucks[t.id]||{}).waste||0)+' yd³ (not on the ACP sheet; goes in your end-of-day file).')}
+ const co=carryOut(pk).filter(r=>ydShows(r.yd));if(co.length)notes.push('Carried to the next pile: '+co.map(r=>r1(r.yd)+' yd³ on '+tname(r.t)).join(', ')+'.');
+ return{pile:P.id||'?',date:P.date||'',drill:[
+   ['GSE / Plan top elev (ft)',v(P.elev||'')],['Drilling START (time)',st('drillStart')],['Drilling FINISH (time)',st('drillFinish')],
+   ['Actual Pile Dia. (ft)',v(num(P.dia)?(num(P.dia)/12).toFixed(2):'')],['Actual Drilled Pile Top Elev. (ft)',v(P.elev||'')],['Actual Pile Length (ft)',v(P.len??'')]],
+  trucks,grout:[['Priming Pump Count (strokes)',v('')],['Actual Initial Pump Count (strokes)',init],['Auger Depth @ Grout Return (ft)',v(g&&g.depth!=null?g.depth:'')],
+   ['Placement FINISH (time)',st('groutFinish')]],
+  steel:[['Reinf. Condition Satisfactory? (Y or N)',v('')],['Reinf. Placement START (time)',st('reinfStart')],['Reinf. Placement FINISH (time)',st('reinfFinish')]],
+  depth,total:c.n||'',dSum,notes}}
+function wsText(pk){const W=wsData(pk),o=x=>x.v+(x.est?'*':''),L=['ACP WORKSHEET · PILE '+W.pile+(W.date?' · '+W.date:'')];
+ L.push('','DRILLING');W.drill.forEach(([l,x])=>L.push(l+': '+o(x)));
+ W.trucks.forEach(T=>{L.push('',T.label.toUpperCase());T.rows.forEach(([l,x])=>L.push(l+': '+o(x)))});
+ L.push('','GROUT');W.grout.forEach(([l,x])=>L.push(l+': '+o(x)));L.push('','STEEL');W.steel.forEach(([l,x])=>L.push(l+': '+o(x)));
+ L.push('','PUMP COUNT INCR. (per 5 ft), top down');W.depth.forEach(d=>L.push(d.band+': '+o(d)));L.push('Depth table total: '+(W.dSum??'—')+' · Total strokes: '+(W.total||'—'));
+ if(W.notes.length){L.push('');W.notes.forEach(n=>L.push('• '+n))}L.push('','* = filled in by the app, check it');return L.join('\n')}
+function wsCopy(pk){const t=wsText(pk),ok=()=>msg('Pile '+pname(pk)+' worksheet copied'),fb=()=>{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');ok()}catch(e){msg('Could not copy here')}a.remove()};
+ try{navigator.clipboard&&navigator.clipboard.writeText?navigator.clipboard.writeText(t).then(ok,fb):fb()}catch(e){fb()}}
+function showWorksheet(pk){const keys=orderKeys(),go=pk&&keys.includes(pk)?pk:(keys.includes(S.pile.key)?S.pile.key:keys[0]);if(!go)return;const W=wsData(go),i=keys.indexOf(go);
+ const cell=x=>`<td style="text-align:right;font-weight:600;${x.est?'color:var(--red)':''}">${esc(x.v)}${x.est?'*':''}${x.v===''?'<span style="color:#9aa5b1">—</span>':''}</td>`;
+ const tb=(title,rows)=>`<h3 style="margin:14px 0 4px">${title}</h3><table style="width:100%">${rows.map(([l,x])=>`<tr><td><small>${esc(l)}</small></td>${cell(x)}</tr>`).join('')}</table>`;
+ const tr=W.trucks.length?`<h3 style="margin:14px 0 4px">Trucks</h3><div class="wrap"><table style="width:100%"><tr><th></th>${W.trucks.map(T=>`<th style="text-align:right">${esc(T.label)}</th>`).join('')}</tr>${W.trucks[0].rows.map(([l],r)=>`<tr><td><small>${esc(l)}</small></td>${W.trucks.map(T=>cell(T.rows[r][1])).join('')}</tr>`).join('')}</table></div>`:'<h3 style="margin:14px 0 4px">Trucks</h3><div class="card">No truck fed this pile in the app.</div>';
+ const el=$('formv');el.innerHTML=`<div style="position:sticky;top:0;background:var(--bg);padding:4px 0;z-index:2"><div class="row"><button onclick="document.getElementById('formv').style.display='none'">Close</button><button onclick="wsCopy('${go}')">Copy</button>
+  <button class="sec" ${i>0?'':'disabled'} onclick="showWorksheet('${keys[i-1]||''}')">◂ Pile ${esc(i>0?pname(keys[i-1]):'')}</button><button class="sec" ${i<keys.length-1?'':'disabled'} onclick="showWorksheet('${keys[i+1]||''}')">Pile ${esc(i<keys.length-1?pname(keys[i+1]):'')} ▸</button></div></div>
+  <div id="wsheet" data-pile="${esc(W.pile)}"><h2 style="margin:6px 0">ACP Worksheet · Pile ${esc(W.pile)}</h2><small style="color:var(--mut)">${esc(W.date)} · Same order as the Excel ACP Worksheet. Blank (—) = not in the app, type it on the sheet. Red * = filled in by the app, check it.</small>
+  ${tb('Drilling',W.drill)}${tr}${tb('Grout',W.grout)}${tb('Steel',W.steel)}
+  <h3 style="margin:14px 0 4px">Pump count INCR. (per 5 ft), top down</h3><table style="width:100%">${W.depth.map(d=>`<tr><td><small>${esc(d.band)} ft</small></td>${cell(d)}</tr>`).join('')}<tr><td><small>Depth table total</small></td><td style="text-align:right">${W.dSum??'—'}</td></tr><tr><td><small>Total strokes</small></td><td style="text-align:right">${esc(W.total||'—')}</td></tr></table>
+  ${W.notes.length?`<div class="card" style="margin-top:12px">${W.notes.map(n=>'<div>• '+esc(n)+'</div>').join('')}</div>`:''}</div>`;
+ el.style.display='block';el.scrollTop=0}
 function sendText(kind){const keys=formMode.only?[formMode.pk]:orderKeys();let body=keys.map(pileText).join('\n\n');if(formMode.qc){const rows=dispRows();if(rows.length)body+='\n\nTrucks sent back / left with waste\n'+rows.map(r=>dispLine(r,true)).join('\n')}const sub='Grout log '+(formMode.only?'pile '+pname(formMode.pk):'piles '+keys.map(pname).join(', '));
  location.href=kind==='email'?'mailto:?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(body):'sms:?&body='+encodeURIComponent(sub+'\n\n'+body)}
 async function sendForms(kind){const st=$('sendst'),say=t=>{if(st)st.textContent=t};say('Making pictures of the forms…');
